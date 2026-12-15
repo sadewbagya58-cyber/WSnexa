@@ -57,6 +57,9 @@ export interface ReceiptData {
   business: {
     name: string;
     logo_url: string | null;
+    phone?: string | null;
+    email?: string | null;
+    website?: string | null;
     timezone?: string;
   };
   branch: {
@@ -64,8 +67,14 @@ export interface ReceiptData {
     name: string;
     code: string | null;
     phone: string | null;
+    email?: string | null;
     address: string | null;
+    address_line_1?: string | null;
+    address_line_2?: string | null;
     city: string | null;
+    region?: string | null;
+    postal_code?: string | null;
+    country_code?: string | null;
     timezone?: string;
   };
   order: {
@@ -96,6 +105,8 @@ export interface ReceiptData {
     name: string;
     unit_price_cents: number;
     quantity: number;
+    cancelled_quantity?: number;
+    status?: string;
     line_subtotal_cents: number;
     special_instructions: string | null;
     modifiers: Array<{
@@ -104,7 +115,7 @@ export interface ReceiptData {
       additional_price_cents: number;
     }>;
   }>;
-  payments: PaymentRecord[];
+  payments: Array<PaymentRecord & { cashier_name?: string }>;
 }
 
 export class PaymentService {
@@ -435,16 +446,28 @@ export class PaymentService {
 
     if (error || !order) return null;
 
-    const { data: payments } = await admin
-      .from('payments')
-      .select('*')
-      .eq('order_id', orderId)
-      .order('created_at', { ascending: true });
+    const [{ data: payments }, { data: branchRow }, { data: businessRow }] = await Promise.all([
+      admin
+        .from('payments')
+        .select('*')
+        .eq('order_id', orderId)
+        .order('created_at', { ascending: true }),
+      admin
+        .from('branches')
+        .select('id, name, code, phone, email, address_line_1, address_line_2, city, region, postal_code, country_code, timezone')
+        .eq('id', order.branch_id)
+        .maybeSingle(),
+      admin
+        .from('businesses')
+        .select('id, name, logo_url, phone, email, website, timezone')
+        .eq('id', order.business_id)
+        .maybeSingle(),
+    ]);
 
     const orderPayments = (payments as unknown as PaymentRecord[]) || [];
     const completedPayments = orderPayments.filter((p) => p.payment_status === 'completed');
     const paidCents = completedPayments.reduce((sum, p) => sum + p.amount_cents, 0);
-    const balanceDueCents = Math.max(0, order.total_cents - paidCents);
+    const balanceDueCents = order.status === 'cancelled' ? 0 : Math.max(0, order.total_cents - paidCents);
 
     const userIds = Array.from(new Set(orderPayments.map((p) => p.received_by).filter(Boolean))) as string[];
     const cashierMap = new Map<string, string>();
@@ -467,23 +490,40 @@ export class PaymentService {
       };
     });
 
-    const bizObj = context.business as unknown as { logo_url?: string };
-    const branchObj = context.activeBranch as unknown as { address?: string };
+    const bizObj = context.business as unknown as {
+      logo_url?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      website?: string | null;
+    };
+
+    const addressLine1 = branchRow?.address_line_1?.trim() || context.activeBranch.address_line1?.trim() || null;
+    const addressLine2 = branchRow?.address_line_2?.trim() || null;
+    const combinedStreetAddress = [addressLine1, addressLine2].filter(Boolean).join(', ') || null;
 
     return {
       business: {
-        name: context.business.name,
-        logo_url: bizObj.logo_url || null,
-        timezone: context.business.timezone || 'UTC',
+        name: businessRow?.name || context.business.name,
+        logo_url: businessRow?.logo_url || bizObj.logo_url || null,
+        phone: businessRow?.phone?.trim() || bizObj.phone || null,
+        email: businessRow?.email?.trim() || bizObj.email || null,
+        website: businessRow?.website?.trim() || bizObj.website || null,
+        timezone: businessRow?.timezone || context.business.timezone || 'UTC',
       },
       branch: {
-        id: context.activeBranch.id,
-        name: context.activeBranch.name,
-        code: context.activeBranch.code || null,
-        phone: context.activeBranch.phone || null,
-        address: branchObj.address || null,
-        city: context.activeBranch.city || null,
-        timezone: context.activeBranch.timezone || context.business.timezone || 'UTC',
+        id: branchRow?.id || context.activeBranch.id,
+        name: branchRow?.name || context.activeBranch.name,
+        code: branchRow?.code || context.activeBranch.code || null,
+        phone: branchRow?.phone?.trim() || context.activeBranch.phone?.trim() || null,
+        email: branchRow?.email?.trim() || context.activeBranch.email?.trim() || null,
+        address: combinedStreetAddress,
+        address_line_1: addressLine1,
+        address_line_2: addressLine2,
+        city: branchRow?.city?.trim() || context.activeBranch.city?.trim() || null,
+        region: branchRow?.region?.trim() || null,
+        postal_code: branchRow?.postal_code?.trim() || null,
+        country_code: branchRow?.country_code?.trim() || null,
+        timezone: branchRow?.timezone || context.activeBranch.timezone || context.business.timezone || 'UTC',
       },
       order: {
         id: order.id,
@@ -513,6 +553,8 @@ export class PaymentService {
         name: item.item_name_snapshot,
         unit_price_cents: item.unit_price_cents_snapshot,
         quantity: item.quantity,
+        cancelled_quantity: item.cancelled_quantity || 0,
+        status: item.status || 'active',
         line_subtotal_cents: item.line_subtotal_cents,
         special_instructions: item.special_instructions || null,
         modifiers: ((item.order_item_modifiers || []) as OrderItemModifierRecord[]).map((mod) => ({

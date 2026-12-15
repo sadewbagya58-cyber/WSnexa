@@ -36,6 +36,7 @@ interface DashboardShellProps {
   userName?: string;
   userEmail?: string;
   businessName: string;
+  businessLogoUrl?: string | null;
   activeBranch: BranchInfo | null;
   branches: BranchInfo[];
   subscription?: TenantSubscriptionInfo;
@@ -69,6 +70,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   userName,
   userEmail,
   businessName,
+  businessLogoUrl,
   activeBranch,
   branches,
   subscription,
@@ -355,14 +357,34 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           <span className="text-zinc-300 shrink-0 select-none">|</span>
 
           {/* Mobile: compact business name only */}
-          <span className="lg:hidden text-xs font-bold text-zinc-700 truncate max-w-[120px] xs:max-w-[160px]">
-            🏢 {businessName}
+          <span className="lg:hidden inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 truncate max-w-[140px] xs:max-w-[180px]">
+            {businessLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={businessLogoUrl}
+                alt={businessName}
+                className="h-4 w-4 rounded object-cover border border-zinc-200 shrink-0"
+              />
+            ) : (
+              <span className="shrink-0">🏢</span>
+            )}
+            <span className="truncate">{businessName}</span>
           </span>
 
           {/* Desktop ≥ 1024px: full business + active branch switcher */}
           <div className="hidden lg:flex items-center gap-2 min-w-0">
-            <Badge variant="neutral" className="font-semibold text-zinc-900 shrink-0">
-              🏢 {businessName}
+            <Badge variant="neutral" className="font-semibold text-zinc-900 shrink-0 inline-flex items-center gap-1.5">
+              {businessLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={businessLogoUrl}
+                  alt={businessName}
+                  className="h-4 w-4 rounded object-cover border border-zinc-200 shrink-0"
+                />
+              ) : (
+                <span>🏢</span>
+              )}
+              <span>{businessName}</span>
             </Badge>
             <ActiveBranchSwitcher
               activeBranch={activeBranch}
@@ -547,8 +569,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 </div>
 
                 {/* Business card */}
-                <div className="rounded-2xl bg-zinc-50 p-3.5 border border-zinc-200/80">
-                  <p className="text-xs font-black text-zinc-950 truncate">🏢 {businessName}</p>
+                <div className="rounded-2xl bg-zinc-50 p-3.5 border border-zinc-200/80 flex items-center gap-2.5">
+                  {businessLogoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={businessLogoUrl}
+                      alt={businessName}
+                      className="h-7 w-7 rounded-lg object-cover border border-zinc-200 bg-white shrink-0"
+                    />
+                  ) : (
+                    <span className="text-base shrink-0">🏢</span>
+                  )}
+                  <p className="text-xs font-black text-zinc-950 truncate">{businessName}</p>
                 </div>
 
                 {/* Mobile Navigation Search Trigger */}

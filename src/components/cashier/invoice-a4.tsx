@@ -78,7 +78,6 @@ export const InvoiceA4: React.FC<InvoiceA4Props> = ({
             ))}
             <div className="flex flex-wrap gap-x-4 gap-y-0.5">
               {contact.phone && <span>Tel: {contact.phone}</span>}
-              {contact.email && <span className="break-all">Email: {contact.email}</span>}
               {contact.website && <span className="break-all">{contact.website}</span>}
             </div>
           </div>

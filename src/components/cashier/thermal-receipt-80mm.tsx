@@ -54,9 +54,6 @@ export const ThermalReceipt80mm: React.FC<ThermalReceipt80mmProps> = ({
         {contact.phone && (
           <p className="text-[10px] text-zinc-800 break-words">Tel: {contact.phone}</p>
         )}
-        {contact.email && (
-          <p className="text-[10px] text-zinc-700 break-all">{contact.email}</p>
-        )}
         <p className="text-[10px] font-bold text-zinc-700 uppercase pt-1 tracking-wide">
           {isCancelledOrder ? '*** ORDER CANCELLED ***' : '*** OFFICIAL RECEIPT ***'}
         </p>

@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Branch mismatch' }, { status: 403 });
   }
 
-  const orders = await PaymentService.getCashierOrders();
-  return NextResponse.json({ orders });
+  const search = req.nextUrl.searchParams.get('q') || undefined;
+  const orders = await PaymentService.getCashierOrders({ search });
+  return NextResponse.json({ orders }, { headers: { 'Cache-Control': 'no-store' } });
 }

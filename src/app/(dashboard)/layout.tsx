@@ -79,6 +79,7 @@ export default async function DashboardLayout({
       userId={user.id}
       businessId={business.id}
       businessName={business.name}
+      businessLogoUrl={business.logoUrl || null}
       activeBranch={activeBranch}
       branches={branches}
       userEmail={user.email || ''}

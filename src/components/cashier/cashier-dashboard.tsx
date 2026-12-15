@@ -94,9 +94,18 @@ export const CashierDashboard: React.FC<CashierDashboardProps> = ({
     }
   }, [soundEnabled]);
 
-  const refreshCashierData = useCallback(async () => {
+  const searchQueryRef = React.useRef(searchQuery);
+  React.useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
+
+  const refreshCashierData = useCallback(async (query?: string) => {
     try {
-      const res = await fetch(`/api/cashier/orders?branchId=${branchId}`);
+      const effectiveQuery = (query !== undefined ? query : searchQueryRef.current).trim();
+      const qParam = effectiveQuery.length > 0 ? `&q=${encodeURIComponent(effectiveQuery)}` : '';
+      const res = await fetch(`/api/cashier/orders?branchId=${branchId}${qParam}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.orders) {
@@ -107,6 +116,15 @@ export const CashierDashboard: React.FC<CashierDashboardProps> = ({
       // Background fetch error ignored
     }
   }, [branchId]);
+
+  React.useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) return;
+    const timer = setTimeout(() => {
+      refreshCashierData(trimmed);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, refreshCashierData]);
 
   const handleNewBillRequest = useCallback(
     () => {
@@ -168,8 +186,10 @@ export const CashierDashboard: React.FC<CashierDashboardProps> = ({
       // Search Query
       if (searchQuery.trim().length > 0) {
         const q = searchQuery.toLowerCase().trim();
-        const matchesNum = order.order_number_formatted.toLowerCase().includes(q);
-        const matchesTable = order.table?.name.toLowerCase().includes(q) || order.table?.code.toLowerCase().includes(q);
+        const matchesNum = (order.order_number_formatted || '').toLowerCase().includes(q);
+        const matchesTable =
+          order.table?.name?.toLowerCase().includes(q) ||
+          order.table?.code?.toLowerCase().includes(q);
         const matchesGuest = order.guest_name?.toLowerCase().includes(q);
         return Boolean(matchesNum || matchesTable || matchesGuest);
       }

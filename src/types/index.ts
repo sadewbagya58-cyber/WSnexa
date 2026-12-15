@@ -47,6 +47,7 @@ export interface ActiveTenantContext {
     id: string;
     name: string;
     slug: string;
+    logoUrl?: string | null;
     businessType: string;
     countryCode: string;
     defaultCurrency: string;

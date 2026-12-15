@@ -277,9 +277,11 @@ export class PaymentService {
   }
 
   /**
-   * Fetches active branch orders with payment history, derived balances, and bill requests for Cashier POS.
+   * Fetches active and settled branch orders with payment history, derived balances,
+   * and bill requests for Cashier POS.
+   * Ensures orders transitioning to `paid` remain visible regardless of creation age.
    */
-  static async getCashierOrders(): Promise<CashierOrderRecord[]> {
+  static async getCashierOrders(options?: { search?: string }): Promise<CashierOrderRecord[]> {
     const { can, resolveAuthorizationContext } = await import('@/server/auth');
     let authContext;
     try {
@@ -297,65 +299,120 @@ export class PaymentService {
     if (!canAccess) return [];
 
     const admin = createAdminClient();
-    const sinceDate = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+    const branchId = authContext.activeBranchId;
+    const orderSelect = `
+      *,
+      table:dining_tables(id, name, code, table_number),
+      items:order_items(
+        id,
+        menu_item_id,
+        item_name_snapshot,
+        unit_price_cents_snapshot,
+        quantity,
+        cancelled_quantity,
+        status,
+        line_subtotal_cents,
+        special_instructions,
+        order_item_modifiers(
+          id,
+          group_name_snapshot,
+          option_name_snapshot,
+          additional_price_cents_snapshot
+        )
+      )
+    `;
 
-    // 1. Concurrently fetch bounded orders and pending bill requests
-    const [ordersRes, billRequestsRes] = await Promise.all([
+    const cleanSearch = options?.search?.trim();
+
+    // 1. Concurrently fetch unsettled orders, recently paid orders (ordered by updated_at so newly paid older orders never vanish),
+    // optional search matches across full branch history, and pending bill requests.
+    const [unsettledRes, paidRes, searchRes, billRequestsRes] = await Promise.all([
       admin
         .from('orders')
-        .select(`
-          *,
-          table:dining_tables(id, name, code, table_number),
-          items:order_items(
-            id,
-            menu_item_id,
-            item_name_snapshot,
-            unit_price_cents_snapshot,
-            quantity,
-            cancelled_quantity,
-            status,
-            line_subtotal_cents,
-            special_instructions,
-            order_item_modifiers(
-              id,
-              group_name_snapshot,
-              option_name_snapshot,
-              additional_price_cents_snapshot
-            )
-          )
-        `)
-        .eq('branch_id', authContext.activeBranchId)
+        .select(orderSelect)
+        .eq('branch_id', branchId)
         .eq('approval_status', 'approved')
-        .or(`payment_status.neq.paid,created_at.gte.${sinceDate}`)
+        .neq('payment_status', 'paid')
+        .order('created_at', { ascending: false }),
+
+      admin
+        .from('orders')
+        .select(orderSelect)
+        .eq('branch_id', branchId)
+        .eq('approval_status', 'approved')
+        .eq('payment_status', 'paid')
+        .order('updated_at', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(150),
+        .limit(500),
+
+      cleanSearch
+        ? admin
+            .from('orders')
+            .select(orderSelect)
+            .eq('branch_id', branchId)
+            .eq('approval_status', 'approved')
+            .or(`order_number_formatted.ilike.%${cleanSearch}%,guest_name.ilike.%${cleanSearch}%`)
+            .order('created_at', { ascending: false })
+            .limit(100)
+        : Promise.resolve({ data: null, error: null }),
 
       admin
         .from('waiter_requests')
         .select('id, order_id')
-        .eq('branch_id', authContext.activeBranchId)
+        .eq('branch_id', branchId)
         .eq('request_type', 'need_bill')
         .eq('status', 'pending'),
     ]);
 
-    const orders = ordersRes.data;
-    if (ordersRes.error || !orders || orders.length === 0) return [];
+    const orderMap = new Map<string, NonNullable<typeof unsettledRes.data>[number]>();
+    for (const row of unsettledRes.data || []) {
+      orderMap.set(row.id, row);
+    }
+    for (const row of paidRes.data || []) {
+      if (!orderMap.has(row.id)) orderMap.set(row.id, row);
+    }
+    for (const row of searchRes.data || []) {
+      if (!orderMap.has(row.id)) orderMap.set(row.id, row);
+    }
+
+    const orders = Array.from(orderMap.values()).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+
+    if (orders.length === 0) return [];
 
     const orderIds = orders.map((o) => o.id);
 
-    // 2. Fetch Payments and Refund Events for Branch Orders
-    const [{ data: payments }, { data: refundEvents }] = await Promise.all([
-      admin
-        .from('payments')
-        .select('*')
-        .in('order_id', orderIds)
-        .order('created_at', { ascending: true }),
-      admin
-        .from('payment_events')
-        .select('order_id, amount_cents')
-        .in('order_id', orderIds)
-        .eq('event_type', 'refund_issued'),
+    // 2. Fetch Payments and Refund Events in URL-safe chunks
+    const chunkSize = 100;
+    const chunks: string[][] = [];
+    for (let i = 0; i < orderIds.length; i += chunkSize) {
+      chunks.push(orderIds.slice(i, i + chunkSize));
+    }
+
+    const [paymentChunks, refundEventChunks] = await Promise.all([
+      Promise.all(
+        chunks.map((ids) =>
+          admin
+            .from('payments')
+            .select('*')
+            .in('order_id', ids)
+            .order('created_at', { ascending: true })
+        )
+      ),
+      Promise.all(
+        chunks.map((ids) =>
+          admin
+            .from('payment_events')
+            .select('order_id, amount_cents')
+            .in('order_id', ids)
+            .eq('event_type', 'refund_issued')
+        )
+      ),
     ]);
+
+    const payments = paymentChunks.flatMap((res) => res.data || []);
+    const refundEvents = refundEventChunks.flatMap((res) => res.data || []);
 
     const paymentsByOrder = new Map<string, PaymentRecord[]>();
     if (payments) {

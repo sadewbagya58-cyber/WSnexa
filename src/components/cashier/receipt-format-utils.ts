@@ -37,12 +37,10 @@ export function getBranchContactDetails(
   business: ReceiptData['business']
 ): {
   phone: string | null;
-  email: string | null;
   website: string | null;
 } {
   return {
     phone: branch.phone?.trim() || business.phone?.trim() || null,
-    email: branch.email?.trim() || business.email?.trim() || null,
     website: business.website?.trim() || null,
   };
 }

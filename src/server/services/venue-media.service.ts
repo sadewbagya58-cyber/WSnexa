@@ -158,6 +158,13 @@ export class VenueMediaService {
           .eq('business_id', businessId);
       }
 
+      if (imageType === 'logo') {
+        await admin
+          .from('businesses')
+          .update({ logo_url: publicUrl, updated_at: new Date().toISOString() })
+          .eq('id', businessId);
+      }
+
       // 9. Remove obsolete old image AFTER successful upload & DB update
       if (oldUrl && oldUrl.includes('/venue-media/')) {
         await this.deleteStorageObjectByUrl(admin, oldUrl);
@@ -252,6 +259,13 @@ export class VenueMediaService {
         .from('venue_public_profiles')
         .update({ ...updateField, updated_at: new Date().toISOString() })
         .eq('business_id', businessId);
+
+      if (imageType === 'logo') {
+        await admin
+          .from('businesses')
+          .update({ logo_url: null, updated_at: new Date().toISOString() })
+          .eq('id', businessId);
+      }
 
       // Safely delete storage object
       if (oldUrl && oldUrl.includes('/venue-media/')) {

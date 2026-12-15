@@ -68,9 +68,12 @@ export async function upsertVenueProfileAction(
   const result = await VenueProfileService.upsertProfile(authContext.businessId, input);
 
   if (result.success) {
+    revalidatePath('/dashboard', 'layout');
+    revalidatePath('/dashboard/business');
     revalidatePath('/dashboard/venue-profile');
     revalidatePath('/dashboard/settings/venue');
     revalidatePath('/explore');
+    revalidatePath('/m/[token]', 'page');
     revalidatePath(`/venues/${input.slug}`);
   }
 
@@ -369,8 +372,11 @@ export async function uploadVenueImageAction(formData: FormData): Promise<{
   });
 
   if (res.success) {
+    revalidatePath('/dashboard', 'layout');
+    revalidatePath('/dashboard/business');
     revalidatePath('/dashboard/venue-profile');
     revalidatePath('/explore');
+    revalidatePath('/m/[token]', 'page');
     if (context.business.slug) {
       revalidatePath(`/venues/${context.business.slug}`);
     }
@@ -404,8 +410,11 @@ export async function removeVenueImageAction(imageType: 'logo' | 'cover'): Promi
   const res = await VenueMediaService.removeImage(user.id, context.business.id, imageType);
 
   if (res.success) {
+    revalidatePath('/dashboard', 'layout');
+    revalidatePath('/dashboard/business');
     revalidatePath('/dashboard/venue-profile');
     revalidatePath('/explore');
+    revalidatePath('/m/[token]', 'page');
     if (context.business.slug) {
       revalidatePath(`/venues/${context.business.slug}`);
     }

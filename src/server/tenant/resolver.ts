@@ -125,6 +125,7 @@ export const resolveActiveBusinessContext = cache(
       id: string;
       name: string;
       slug: string;
+      logo_url?: string | null;
       business_type: string;
       country_code: string;
       default_currency: string;
@@ -273,6 +274,7 @@ export const resolveActiveBusinessContext = cache(
         id: business.id,
         name: business.name,
         slug: business.slug,
+        logoUrl: business.logo_url || null,
         businessType: business.business_type,
         countryCode: business.country_code,
         defaultCurrency: business.default_currency,
